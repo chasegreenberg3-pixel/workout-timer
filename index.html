@@ -263,6 +263,7 @@ button { cursor: pointer; }
 
 <div id="menu" role="dialog" aria-modal="true" aria-label="Menu" hidden>
   <div class="sheet">
+    <button id="soundBtn" type="button">Sound: off</button>
     <button id="endBtn" type="button">End workout</button>
     <button id="closeMenu" type="button">Keep going</button>
   </div>
@@ -431,8 +432,11 @@ button { cursor: pointer; }
   }
 
   // ---------- Sound ----------
+  // Off by default: playing any sound on an iPhone interrupts music or a podcast.
+  var soundOn = load("wt.sound", false) === true;
   var actx = null;
   function unlockAudio() {
+    if (!soundOn) return;
     try {
       if (!actx) { var AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); }
       if (actx && actx.state === "suspended") actx.resume();
@@ -468,7 +472,7 @@ button { cursor: pointer; }
   }
   var clips = null;
   function makeClips() {
-    if (clips) return;
+    if (!soundOn || clips) return;
     try {
       clips = {
         one: new Audio(wav([{ f: 880, at: 0, len: 0.5 }], 0.6)),
@@ -483,6 +487,7 @@ button { cursor: pointer; }
     } catch (e) { clips = null; }
   }
   function playClip(name, fallback) {
+    if (!soundOn) return;
     try {
       if (clips && clips[name]) {
         var a = clips[name]; a.currentTime = 0;
@@ -630,6 +635,12 @@ button { cursor: pointer; }
   $("closeMenu").addEventListener("click", function () { $("menu").hidden = true; });
   $("menu").addEventListener("click", function (e) { if (e.target === $("menu")) $("menu").hidden = true; });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") $("menu").hidden = true; });
+  function showSound() { $("soundBtn").textContent = soundOn ? "Sound: on" : "Sound: off"; }
+  $("soundBtn").addEventListener("click", function () {
+    soundOn = !soundOn; save("wt.sound", soundOn); showSound();
+    if (soundOn) { unlockAudio(); makeClips(); ding(false); }   // play one ding so you hear it is on
+  });
+  showSound();
   $("endBtn").addEventListener("click", goHome);
   $("prNow").addEventListener("change", function () { if (S) setPr(S.segs[S.i].name, $("prNow").value); });
   $("again").addEventListener("click", goHome);
