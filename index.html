@@ -7,7 +7,7 @@
 <link rel="artifact-thumbnail" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" type="image/png" href="icon.png">
-<meta name="claude:search" content="A minimal black workout timer for a weekly plan of lifting, bouldering and running. Pick a weekday, tap Start, and a countdown gives each set its own window, with a ding and a new color on the clock at every exercise. Each exercise shows a personal record you can tap to edit. Also called a gym interval timer or set timer.">
+<meta name="claude:search" content="A minimal black workout timer for a weekly plan of lifting, bouldering and running. Pick a weekday, tap Start, and a countdown gives each set its own window, with a ding and a new color on the clock at every exercise. Each exercise shows a target you can tap to edit. Also called a gym interval timer or set timer.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Workout">
@@ -243,7 +243,7 @@ button { cursor: pointer; }
       <h2 id="exName"></h2>
       <div id="exSub"></div>
       <div id="clock" role="timer" aria-live="off">0:00</div>
-      <div class="prline" id="prLine"><label for="prNow">PR</label><input id="prNow" type="text" autocomplete="off" placeholder="add"></div>
+      <div class="prline" id="prLine"><label for="prNow">Target</label><input id="prNow" type="text" autocomplete="off" placeholder="add"></div>
     </div>
     <div class="controls">
       <button id="back" type="button" aria-label="Back">
@@ -422,7 +422,7 @@ button { cursor: pointer; }
     if (prKey) {
       var id = "pr-" + prKey.toLowerCase().replace(/[^a-z0-9]+/g, "-");
       var wrap = document.createElement("div"); wrap.className = "pr";
-      var lab = document.createElement("label"); lab.htmlFor = id; lab.textContent = "PR";
+      var lab = document.createElement("label"); lab.htmlFor = id; lab.textContent = "Target";
       var inp = document.createElement("input"); inp.id = id; inp.type = "text"; inp.autocomplete = "off";
       inp.placeholder = "add"; inp.value = prs[prKey] || "";
       inp.addEventListener("change", function () { setPr(prKey, inp.value); });
