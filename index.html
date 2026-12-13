@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Workout timer</title>
+<link rel="artifact-thumbnail" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" type="image/png" href="icon.png">
+<meta name="claude:search" content="A minimal black workout timer for a weekly plan of lifting, bouldering and running. Pick a weekday, tap Start, and a countdown gives each set its own window, with a ding and a new color on the clock at every exercise. Each exercise shows a personal record you can tap to edit. Also called a gym interval timer or set timer.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Workout">
+<meta name="theme-color" content="#000000">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a black screen that looks almost off. The only color is the current exercise:
+   it tints the countdown and the progress bar. Everything else is white or grey type. */
+:root {
+  color-scheme: dark;
+  --ink: #000000;          /* page background */
+  --line: #232326;         /* hairlines and button rings */
+  --text: #f3f1ea;         /* main text */
+  --muted: #8b8d94;        /* secondary text */
+  --go: #ffd23f;           /* Start and the selected weekday */
+  --go-ink: #1a1500;
+  --c: #f3f1ea;            /* current exercise color, set per exercise */
+  --font-display: "Big Shoulders Display", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Instrument Sans", -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--ink);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--go); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+/* ---------- Home ---------- */
+#home {
+  min-height: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: calc(22px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(120px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+}
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.day {
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 9px 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.day[aria-pressed="true"] { background: var(--go); color: var(--go-ink); }
+.dayhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.dayhead h1 {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 38px;
+  line-height: 1;
+  text-transform: uppercase;
+  margin: 0;
+  text-wrap: balance;
+}
+.dayhead span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.rows { list-style: none; margin: 0; padding: 0; }
+.row {
+  display: grid;
+  grid-template-columns: 8px 1fr auto;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.row:last-child { border-bottom: 1px solid var(--line); }
+.row i { width: 8px; height: 8px; border-radius: 50%; background: var(--dot); }
+.row b { display: block; font-weight: 600; }
+.row em { display: block; font-style: normal; color: var(--muted); font-size: 14px; }
+.pr { display: flex; align-items: baseline; gap: 8px; }
+.pr label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.pr input {
+  width: 84px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 4px 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pr input::placeholder { color: #55575e; }
+.startbar {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  padding: 14px calc(20px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+  background: linear-gradient(to top, var(--ink) 70%, transparent);
+}
+#start {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  background: var(--go);
+  color: var(--go-ink);
+  border: 0;
+  border-radius: 999px;
+  padding: 16px;
+  font-weight: 600;
+  font-size: 18px;
+}
+
+/* ---------- Session ---------- */
+#session { min-height: 100%; background: var(--ink); }
+.stage {
+  min-height: 100vh;
+  min-height: 100dvh;
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: calc(14px + env(safe-area-inset-top)) calc(22px + env(safe-area-inset-right)) calc(26px + env(safe-area-inset-bottom)) calc(22px + env(safe-area-inset-left));
+}
+.topline { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); }
+#menuBtn { background: none; border: 0; padding: 10px; margin: -10px -10px -10px 0; color: var(--text); line-height: 0; }
+.bar { height: 3px; border-radius: 2px; background: var(--line); margin-top: 14px; overflow: hidden; }
+.bar div { height: 100%; width: 0; background: var(--c); border-radius: 2px; transition: background-color 0.3s; }
+.now { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 16px 0; min-width: 0; }
+#exName { font-size: 24px; font-weight: 600; line-height: 1.15; margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
+#exSub { font-size: 17px; color: var(--muted); margin-top: 2px; }
+#clock {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: clamp(120px, 42vw, 240px);
+  line-height: 0.9;
+  font-variant-numeric: tabular-nums;
+  color: var(--c);
+  margin: 14px 0 10px;
+  transition: color 0.3s, opacity 0.2s;
+}
+.paused #clock { opacity: 0.4; }
+.prline { display: flex; flex-direction: column; align-items: center; gap: 0; color: var(--muted); }
+.prline label { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; }
+.prline input {
+  width: 180px;
+  text-align: center;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  padding: 4px 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.prline input:focus { border-bottom-color: var(--line); outline: none; }
+.prline input::placeholder { color: #55575e; }
+.controls { display: flex; justify-content: center; align-items: center; gap: 34px; }
+.controls button {
+  width: 60px; height: 60px;
+  border-radius: 50%;
+  background: none;
+  border: 1px solid var(--line);
+  color: var(--text);
+  display: grid; place-items: center;
+  padding: 0;
+}
+.controls #pause { width: 76px; height: 76px; background: var(--text); border-color: var(--text); color: #000; }
+.controls svg, #menuBtn svg { display: block; }
+.full { max-width: 520px; margin: 0 auto; padding: 8px calc(22px + env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) calc(22px + env(safe-area-inset-left)); }
+.full ol { list-style: none; margin: 0; padding: 0; }
+.full li {
+  display: flex; justify-content: space-between; gap: 12px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+.full li span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.full li.done { color: #4a4c52; text-decoration: line-through; }
+.full li.cur { color: var(--text); font-weight: 600; }
+
+/* ---------- Menu sheet ---------- */
+#menu { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; align-items: flex-end; z-index: 10; }
+.sheet {
+  width: 100%; max-width: 520px; margin: 0 auto;
+  background: #141416;
+  border-radius: 18px 18px 0 0;
+  padding: 10px 14px calc(14px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column;
+}
+.sheet button { background: none; border: 0; padding: 18px 8px; text-align: left; font-size: 17px; }
+.sheet button + button { border-top: 1px solid var(--line); }
+#endBtn { color: #ff5a6a; }
+
+/* ---------- Done ---------- */
+#done {
+  min-height: 100%;
+  display: flex; flex-direction: column; justify-content: center; gap: 14px;
+  max-width: 520px; margin: 0 auto;
+  padding: 24px calc(22px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(22px + env(safe-area-inset-left));
+}
+#done h1 { font-family: var(--font-display); font-weight: 900; font-size: 44px; line-height: 1; text-transform: uppercase; margin: 0; }
+#done p { margin: 0; color: var(--muted); font-size: 17px; }
+#again { margin-top: 10px; background: none; border: 1px solid var(--line); border-radius: 999px; padding: 15px; font-weight: 600; font-size: 17px; }
+@media (prefers-reduced-motion: reduce) { #clock, .bar div { transition: none; } }
+</style>
+</head>
+<body>
+
+<main id="home">
+  <div class="days" id="days" role="group" aria-label="Pick a day"></div>
+  <div class="dayhead"><h1 id="dayTitle"></h1><span id="dayTotal"></span></div>
+  <ul class="rows" id="rows"></ul>
+  <div class="startbar"><button id="start" type="button">Start</button></div>
+</main>
+
+<section id="session" hidden>
+  <div class="stage">
+    <div class="topline">
+      <span id="sessMeta"></span>
+      <button id="menuBtn" type="button" aria-label="Menu" aria-haspopup="dialog">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+    <div class="bar" aria-hidden="true"><div id="barFill"></div></div>
+    <div class="now">
+      <h2 id="exName"></h2>
+      <div id="exSub"></div>
+      <div id="clock" role="timer" aria-live="off">0:00</div>
+      <div class="prline" id="prLine"><label for="prNow">PR</label><input id="prNow" type="text" autocomplete="off" placeholder="add"></div>
+    </div>
+    <div class="controls">
+      <button id="back" type="button" aria-label="Back">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
+      </button>
+      <button id="pause" type="button" aria-label="Pause">
+        <svg id="icoPause" width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+        <svg id="icoPlay" width="26" height="26" viewBox="0 0 24 24" fill="currentColor" hidden><path d="M7 4v16l13-8z"/></svg>
+      </button>
+      <button id="skip" type="button" aria-label="Skip">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="full"><ol id="fullList"></ol></div>
+</section>
+
+<div id="menu" role="dialog" aria-modal="true" aria-label="Menu" hidden>
+  <div class="sheet">
+    <button id="endBtn" type="button">End workout</button>
+    <button id="closeMenu" type="button">Keep going</button>
+  </div>
+</div>
+
+<section id="done" hidden>
+  <h1>Done</h1>
+  <p id="doneText"></p>
+  <button id="again" type="button">Back to the week</button>
+</section>
+
+<script>
+(function () {
+  "use strict";
+
+  // The only color on screen: one per exercise, bright enough to read on black.
+  var NEUTRAL = "#f3f1ea";
+  var SLOT = ["#5b8cff", "#ff5a6a", "#3ecf8e", "#b197fc", "#ffa94d", "#2dd4d4"];
+  var CORE = "#ff7ad9";
+
+  function lift(name, sets, reps, note) { return { kind: "sets", name: name, sets: sets, reps: reps, note: note || "", pr: true }; }
+  function block(name, mins, detail, color, pr) { return { kind: "block", name: name, mins: mins, detail: detail, color: color || null, pr: !!pr }; }
+
+  // Sunday first, so Legs A comes before Legs B. The long climb sits on Saturday.
+  var DAYS = [
+    { name: "Sunday", short: "Sun", title: "Legs A", warm: 4, win: 210, items: [
+      lift("Back squat", 4, "5 to 8"),
+      lift("Bulgarian split squat", 4, "10 to 12 per leg"),
+      lift("Leg curl", 4, "10 to 15"),
+      lift("Standing calf raise", 4, "10 to 15")
+    ]},
+    { name: "Monday", short: "Mon", title: "Chest and biceps", warm: 4, win: 210, items: [
+      lift("Bench press", 4, "5 to 8"),
+      lift("Incline dumbbell press", 4, "8 to 12"),
+      lift("Lateral raise", 4, "12 to 15"),
+      lift("Dumbbell curl", 4, "10 to 15")
+    ]},
+    { name: "Tuesday", short: "Tue", title: "Board session", items: [
+      block("Warm up", 10, "10 pull-ups, then easy problems", NEUTRAL),
+      block("Limit problems", 40, "4 to 8 moves, 3 to 4 tries each", SLOT[0], true),
+      block("Core", 10, "One core workout", CORE)
+    ]},
+    { name: "Wednesday", short: "Wed", title: "Easy 5K", items: [
+      block("Easy 5K", 30, "Conversation pace. Skip when you finish.", SLOT[2], true)
+    ]},
+    { name: "Thursday", short: "Thu", title: "Legs B", warm: 5, win: 180, items: [
+      lift("Deadlift", 3, "5", "Straps"),
+      lift("Leg press", 4, "8 to 12"),
+      lift("Seated leg curl", 4, "10 to 15"),
+      lift("Seated calf raise", 4, "12 to 20"),
+      block("Core", 10, "One core workout", CORE)
+    ]},
+    { name: "Friday", short: "Fri", title: "Shoulders and triceps", warm: 4, win: 210, items: [
+      lift("Overhead press", 4, "6 to 10"),
+      lift("Dips", 4, "8 to 12"),
+      lift("Lateral raise", 4, "12 to 20"),
+      lift("Triceps pushdown", 4, "10 to 15")
+    ]},
+    { name: "Saturday", short: "Sat", title: "Long climb", items: [
+      block("Warm up", 3, "Stretch, then 10 pull-ups", NEUTRAL),
+      block("Wall warm up", 15, "Up and down climb through V5", SLOT[5]),
+      block("Project", 60, "Limit problems, full rest", SLOT[1], true),
+      block("4 by 4", 40, "Four problems, 4 minutes rest, four rounds", SLOT[0]),
+      block("Hangboard", 20, "One arm pull-ups, then repeaters", SLOT[3], true),
+      block("Core", 10, "One core workout", CORE)
+    ]}
+  ];
+
+  // Turn a day into the flat list of timed windows the session walks through.
+  function buildSegments(day) {
+    var segs = [], slot = 0;
+    if (day.warm) segs.push({ name: "Warm up", sub: "", sets: false, dur: day.warm * 60, color: NEUTRAL, pr: false });
+    day.items.forEach(function (it) {
+      if (it.kind === "sets") {
+        var color = SLOT[slot % SLOT.length]; slot++;
+        for (var s = 1; s <= it.sets; s++) {
+          segs.push({ name: it.name, sub: "Set " + s + " of " + it.sets, sets: true, dur: day.win, color: color, pr: true });
+        }
+      } else {
+        segs.push({ name: it.name, sub: "", sets: false, dur: it.mins * 60, color: it.color || NEUTRAL, pr: it.pr });
+      }
+    });
+    return segs;
+  }
+  function itemColor(day, idx) {
+    var slot = 0;
+    for (var i = 0; i < day.items.length; i++) {
+      var it = day.items[i];
+      if (it.kind === "sets") { if (i === idx) return SLOT[slot % SLOT.length]; slot++; }
+      else if (i === idx) return it.color || NEUTRAL;
+    }
+    return NEUTRAL;
+  }
+  function totalSecs(segs) { return segs.reduce(function (a, s) { return a + s.dur; }, 0); }
+  function fmt(secs) {
+    secs = Math.max(0, Math.ceil(secs));
+    var m = Math.floor(secs / 60), s = secs % 60;
+    return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+
+  // ---------- Saved things (this phone only) ----------
+  var mem = {};
+  function load(key, fallback) {
+    try { var v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); }
+    catch (e) { return key in mem ? mem[key] : fallback; }
+  }
+  function save(key, val) {
+    mem[key] = val;
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+  }
+  var prs = load("wt.prs", {});
+  function setPr(name, val) { prs[name] = val.trim(); save("wt.prs", prs); }
+
+  // ---------- Home ----------
+  var $ = function (id) { return document.getElementById(id); };
+
+  // Open on today's weekday, read in Eastern Time.
+  function todayIndex() {
+    var wd;
+    try { wd = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short" }).format(new Date()); }
+    catch (e) { wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date().getDay()]; }
+    for (var i = 0; i < DAYS.length; i++) if (DAYS[i].short === wd) return i;
+    return 0;
+  }
+  var picked = todayIndex();
+
+  function renderDays() {
+    var box = $("days"); box.textContent = "";
+    DAYS.forEach(function (d, i) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "day"; b.id = "day-" + d.short.toLowerCase();
+      b.setAttribute("aria-pressed", i === picked ? "true" : "false");
+      b.setAttribute("aria-label", d.name + ", " + d.title);
+      b.textContent = d.short;
+      b.addEventListener("click", function () { picked = i; renderDays(); renderDay(); });
+      box.appendChild(b);
+    });
+  }
+  function renderDay() {
+    var day = DAYS[picked], segs = buildSegments(day);
+    $("dayTitle").textContent = day.title;
+    $("dayTotal").textContent = Math.round(totalSecs(segs) / 60) + " min";
+    var ul = $("rows"); ul.textContent = "";
+    day.items.forEach(function (it, idx) {
+      var sub = it.kind === "sets" ? it.sets + " x " + it.reps + (it.note ? " · " + it.note : "") : it.mins + " min · " + it.detail;
+      ul.appendChild(row(itemColor(day, idx), it.name, sub, it.pr ? it.name : null));
+    });
+  }
+  function row(color, name, sub, prKey) {
+    var li = document.createElement("li"); li.className = "row"; li.style.setProperty("--dot", color);
+    li.appendChild(document.createElement("i"));
+    var txt = document.createElement("div");
+    var b = document.createElement("b"); b.textContent = name;
+    var em = document.createElement("em"); em.textContent = sub;
+    txt.appendChild(b); txt.appendChild(em); li.appendChild(txt);
+    if (prKey) {
+      var id = "pr-" + prKey.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      var wrap = document.createElement("div"); wrap.className = "pr";
+      var lab = document.createElement("label"); lab.htmlFor = id; lab.textContent = "PR";
+      var inp = document.createElement("input"); inp.id = id; inp.type = "text"; inp.autocomplete = "off";
+      inp.placeholder = "add"; inp.value = prs[prKey] || "";
+      inp.addEventListener("change", function () { setPr(prKey, inp.value); });
+      wrap.appendChild(lab); wrap.appendChild(inp); li.appendChild(wrap);
+    } else { li.appendChild(document.createElement("span")); }
+    return li;
+  }
+
+  // ---------- Sound ----------
+  var actx = null;
+  function unlockAudio() {
+    try {
+      if (!actx) { var AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); }
+      if (actx && actx.state === "suspended") actx.resume();
+    } catch (e) {}
+  }
+  function tone(freq, at, len) {
+    if (!actx) return;
+    try {
+      var o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + at;
+      o.type = "sine"; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.6, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + len + 0.05);
+    } catch (e) {}
+  }
+  // Build short WAV clips once. An <audio> element still plays with the iPhone ringer switched off.
+  function wav(notes, total) {
+    var rate = 22050, n = Math.floor(rate * total), buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    function str(o, t) { for (var i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); }
+    str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
+    for (var i = 0; i < n; i++) {
+      var t = i / rate, x = 0;
+      for (var k = 0; k < notes.length; k++) {
+        var nt = notes[k], dt = t - nt.at;
+        if (dt >= 0 && dt < nt.len) x += Math.sin(2 * Math.PI * nt.f * dt) * Math.min(1, dt / 0.01) * Math.exp(-5 * dt / nt.len);
+      }
+      v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x * 0.7)) * 32767, true);
+    }
+    return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+  }
+  var clips = null;
+  function makeClips() {
+    if (clips) return;
+    try {
+      clips = {
+        one: new Audio(wav([{ f: 880, at: 0, len: 0.5 }], 0.6)),
+        two: new Audio(wav([{ f: 880, at: 0, len: 0.5 }, { f: 1175, at: 0.22, len: 0.6 }], 0.9)),
+        end: new Audio(wav([{ f: 880, at: 0, len: 0.4 }, { f: 1175, at: 0.2, len: 0.4 }, { f: 1568, at: 0.4, len: 0.8 }], 1.3))
+      };
+      // Touch each clip inside this tap so later plays from the timer are allowed.
+      ["one", "end"].forEach(function (k) {
+        var a = clips[k]; a.muted = true;
+        var p = a.play(); if (p && p.then) p.then(function () { a.pause(); a.currentTime = 0; a.muted = false; }).catch(function () { a.muted = false; });
+      });
+    } catch (e) { clips = null; }
+  }
+  function playClip(name, fallback) {
+    try {
+      if (clips && clips[name]) {
+        var a = clips[name]; a.currentTime = 0;
+        var p = a.play(); if (p && p.catch) p.catch(fallback);
+        return;
+      }
+    } catch (e) {}
+    fallback();
+  }
+  function ding(newExercise) {
+    if (newExercise) playClip("two", function () { tone(880, 0, 0.5); tone(1175, 0.22, 0.6); });   // two notes when the exercise changes
+    else playClip("one", function () { tone(880, 0, 0.5); });
+  }
+
+  // ---------- Keep the screen awake ----------
+  var lock = null;
+  function wake() {
+    try {
+      if (navigator.wakeLock && navigator.wakeLock.request) {
+        navigator.wakeLock.request("screen").then(function (l) { lock = l; }).catch(function () {});
+      }
+    } catch (e) {}
+  }
+  function unwake() { try { if (lock) lock.release(); } catch (e) {} lock = null; }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && S && !S.paused) { wake(); tick(); }
+  });
+
+  // ---------- Session ----------
+  var S = null, timer = null;
+
+  function remember() {
+    if (!S) return;
+    save("wt.session", { day: S.day.short, i: S.i, endAt: S.endAt, paused: S.paused, left: S.left, began: S.began });
+  }
+  // If the page was closed or reloaded mid-workout, pick the session back up where the clock says it should be.
+  function restore() {
+    var r = load("wt.session", null);
+    if (!r || typeof r.endAt !== "number") return false;
+    var idx = -1; for (var k = 0; k < DAYS.length; k++) if (DAYS[k].short === r.day) idx = k;
+    if (idx < 0 || Date.now() - r.began > 6 * 3600 * 1000) { save("wt.session", null); return false; }
+    var day = DAYS[idx], segs = buildSegments(day);
+    if (r.i < 0 || r.i >= segs.length) { save("wt.session", null); return false; }
+    picked = idx;
+    S = { day: day, segs: segs, i: r.i, endAt: r.endAt, paused: !!r.paused, left: r.left || 0, total: totalSecs(segs), began: r.began };
+    $("home").hidden = true; $("done").hidden = true; $("menu").hidden = true; $("session").hidden = false;
+    buildFullList(); paint();
+    clearInterval(timer); timer = setInterval(tick, 250);
+    tick();
+    return true;
+  }
+  function startSession() {
+    unlockAudio(); makeClips();
+    var day = DAYS[picked], segs = buildSegments(day);
+    S = { day: day, segs: segs, i: 0, endAt: Date.now() + segs[0].dur * 1000, paused: false, left: 0, total: totalSecs(segs), began: Date.now() };
+    $("home").hidden = true; $("done").hidden = true; $("menu").hidden = true; $("session").hidden = false;
+    window.scrollTo(0, 0);
+    buildFullList(); paint(); ding(true); wake();
+    clearInterval(timer); timer = setInterval(tick, 250);
+  }
+  function buildFullList() {
+    var ol = $("fullList"); ol.textContent = "";
+    S.segs.forEach(function (sg, k) {
+      var li = document.createElement("li"); li.id = "seg-" + k;
+      var a = document.createElement("span"); a.textContent = sg.name + (sg.sets ? ", " + sg.sub.toLowerCase() : "");
+      var b = document.createElement("span"); b.textContent = fmt(sg.dur);
+      li.appendChild(a); li.appendChild(b); ol.appendChild(li);
+    });
+  }
+  function paint() {
+    var sg = S.segs[S.i];
+    $("session").style.setProperty("--c", sg.color);
+    $("session").classList.toggle("paused", S.paused);
+    $("sessMeta").textContent = S.day.name + " · " + S.day.title;
+    $("exName").textContent = sg.name;
+    $("exSub").textContent = sg.sub;
+    $("exSub").hidden = !sg.sub;
+    $("prLine").hidden = !sg.pr;
+    if (sg.pr && document.activeElement !== $("prNow")) $("prNow").value = prs[sg.name] || "";
+    $("icoPause").toggleAttribute("hidden", S.paused);
+    $("icoPlay").toggleAttribute("hidden", !S.paused);
+    $("pause").setAttribute("aria-label", S.paused ? "Resume" : "Pause");
+    for (var k = 0; k < S.segs.length; k++) {
+      var li = $("seg-" + k); if (!li) continue;
+      li.className = k < S.i ? "done" : (k === S.i ? "cur" : "");
+    }
+    drawClock();
+    remember();
+  }
+  function leftNow() { return S.paused ? S.left : (S.endAt - Date.now()) / 1000; }
+  function drawClock() {
+    var left = leftNow();
+    $("clock").textContent = fmt(left);
+    var before = 0; for (var k = 0; k < S.i; k++) before += S.segs[k].dur;
+    var into = S.segs[S.i].dur - Math.max(0, left);
+    $("barFill").style.width = Math.min(100, ((before + into) / S.total) * 100) + "%";
+  }
+  function tick() {
+    if (!S || S.paused) return;
+    var moved = false, newEx = false;
+    while (Date.now() >= S.endAt) {
+      if (S.i >= S.segs.length - 1) { finish(); return; }
+      var prev = S.segs[S.i]; S.i++;
+      if (S.segs[S.i].name !== prev.name) newEx = true;
+      S.endAt += S.segs[S.i].dur * 1000; moved = true;
+    }
+    if (moved) { ding(newEx); paint(); } else { drawClock(); }
+  }
+  function go(to) {
+    if (to >= S.segs.length) { finish(); return; }
+    var prev = S.segs[S.i];
+    S.i = Math.max(0, to);
+    var d = S.segs[S.i].dur;
+    if (S.paused) S.left = d; else S.endAt = Date.now() + d * 1000;
+    ding(S.segs[S.i].name !== prev.name); paint();
+  }
+  function finish() {
+    clearInterval(timer); timer = null; unwake(); save("wt.session", null);
+    playClip("end", function () { tone(880, 0, 0.4); tone(1175, 0.2, 0.4); tone(1568, 0.4, 0.8); });
+    var spent = Math.round((Date.now() - S.began) / 60000);
+    $("doneText").textContent = S.day.title + ", " + spent + " minutes.";
+    S = null;
+    $("session").hidden = true; $("menu").hidden = true; $("done").hidden = false; window.scrollTo(0, 0);
+  }
+  function goHome() {
+    clearInterval(timer); timer = null; unwake(); S = null; save("wt.session", null);
+    $("session").hidden = true; $("done").hidden = true; $("menu").hidden = true; $("home").hidden = false;
+    renderDays(); renderDay(); window.scrollTo(0, 0);
+  }
+
+  $("start").addEventListener("click", startSession);
+  $("pause").addEventListener("click", function () {
+    unlockAudio(); makeClips();
+    if (S.paused) { S.paused = false; S.endAt = Date.now() + S.left * 1000; wake(); }
+    else { S.left = Math.max(0, (S.endAt - Date.now()) / 1000); S.paused = true; }
+    paint();
+  });
+  $("skip").addEventListener("click", function () { unlockAudio(); makeClips(); go(S.i + 1); });
+  $("back").addEventListener("click", function () {
+    unlockAudio();
+    var into = S.segs[S.i].dur - leftNow();
+    go(into > 5 || S.i === 0 ? S.i : S.i - 1);   // first tap restarts this window, a second tap goes back one
+  });
+  $("menuBtn").addEventListener("click", function () { $("menu").hidden = false; $("endBtn").focus(); });
+  $("closeMenu").addEventListener("click", function () { $("menu").hidden = true; });
+  $("menu").addEventListener("click", function (e) { if (e.target === $("menu")) $("menu").hidden = true; });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") $("menu").hidden = true; });
+  $("endBtn").addEventListener("click", goHome);
+  $("prNow").addEventListener("change", function () { if (S) setPr(S.segs[S.i].name, $("prNow").value); });
+  $("again").addEventListener("click", goHome);
+
+  // Coming back from another app: catch the clock up straight away.
+  window.addEventListener("pageshow", function () { if (S && !S.paused) tick(); });
+  window.addEventListener("focus", function () { if (S && !S.paused) { wake(); tick(); } });
+
+  renderDays(); renderDay();
+  restore();
+})();
+</script>
+</body>
+</html>
