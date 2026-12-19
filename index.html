@@ -56,7 +56,10 @@ button { cursor: pointer; }
   gap: 22px;
   padding: calc(22px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(120px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
 }
-.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.daybar { display: flex; align-items: center; gap: 6px; }
+.days { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+#homeMenuBtn { background: none; border: 0; padding: 8px; margin-right: -8px; color: var(--muted); line-height: 0; }
+#homeMenuBtn[aria-pressed="true"] { color: var(--go); }
 .day {
   background: none;
   border: 0;
@@ -182,7 +185,7 @@ button { cursor: pointer; }
   padding: 0;
 }
 .controls #pause { width: 76px; height: 76px; background: var(--text); border-color: var(--text); color: #000; }
-.controls svg, #menuBtn svg { display: block; }
+.controls svg, #menuBtn svg, #homeMenuBtn svg { display: block; }
 .full { max-width: 520px; margin: 0 auto; padding: 8px calc(22px + env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) calc(22px + env(safe-area-inset-left)); }
 .full ol { list-style: none; margin: 0; padding: 0; }
 .full li {
@@ -196,7 +199,7 @@ button { cursor: pointer; }
 .full li.cur { color: var(--text); font-weight: 600; }
 
 /* ---------- Menu sheet ---------- */
-#menu { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; align-items: flex-end; z-index: 10; }
+.overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; align-items: flex-end; z-index: 10; }
 .sheet {
   width: 100%; max-width: 520px; margin: 0 auto;
   background: #141416;
@@ -207,6 +210,9 @@ button { cursor: pointer; }
 .sheet button { background: none; border: 0; padding: 18px 8px; text-align: left; font-size: 17px; }
 .sheet button + button { border-top: 1px solid var(--line); }
 #endBtn { color: #ff5a6a; }
+.sheetlabel { padding: 14px 8px 4px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.sheet button[aria-pressed="true"] { color: var(--go); }
+#closeHomeMenu { color: var(--muted); }
 
 /* ---------- Done ---------- */
 #done {
@@ -224,7 +230,12 @@ button { cursor: pointer; }
 <body>
 
 <main id="home">
-  <div class="days" id="days" role="group" aria-label="Pick a day"></div>
+  <div class="daybar">
+    <div class="days" id="days" role="group" aria-label="Pick a day"></div>
+    <button id="homeMenuBtn" type="button" aria-label="Special workouts" aria-haspopup="dialog">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+  </div>
   <div class="dayhead"><h1 id="dayTitle"></h1><span id="dayTotal"></span></div>
   <ul class="rows" id="rows"></ul>
   <div class="startbar"><button id="start" type="button">Start</button></div>
@@ -261,11 +272,18 @@ button { cursor: pointer; }
   <div class="full"><ol id="fullList"></ol></div>
 </section>
 
-<div id="menu" role="dialog" aria-modal="true" aria-label="Menu" hidden>
+<div id="menu" class="overlay" role="dialog" aria-modal="true" aria-label="Menu" hidden>
   <div class="sheet">
     <button id="soundBtn" type="button">Sound: off</button>
     <button id="endBtn" type="button">End workout</button>
     <button id="closeMenu" type="button">Keep going</button>
+  </div>
+</div>
+
+<div id="homeMenu" class="overlay" role="dialog" aria-modal="true" aria-label="Special workouts" hidden>
+  <div class="sheet" id="homeSheet">
+    <div class="sheetlabel">Special workouts</div>
+    <button id="closeHomeMenu" type="button">Close</button>
   </div>
 </div>
 
@@ -332,6 +350,17 @@ button { cursor: pointer; }
     ]}
   ];
 
+  // Saved one-off workouts, opened from the three-bar menu on the home screen. Same shape as a day.
+  var SPECIALS = [
+    // Pull-up bar and hangboard only, bodyweight, nothing that loads the lower back. One hour.
+    { name: "Special", short: "lowback", title: "Lower back injury workout", warm: 4, win: 210, items: [
+      lift("Pull-ups", 4, "1 short of failure", "Strict, no kip"),
+      lift("Chin-ups", 4, "1 short of failure", "Slow lower"),
+      lift("Edge hangs", 4, "to failure", "Hangboard, 20 mm"),
+      lift("Dead hangs", 4, "to failure", "Bar")
+    ]}
+  ];
+
   // Turn a day into the flat list of timed windows the session walks through.
   function buildSegments(day) {
     var segs = [], slot = 0;
@@ -389,21 +418,36 @@ button { cursor: pointer; }
     return 0;
   }
   var picked = todayIndex();
+  var special = -1;   // index into SPECIALS, or -1 when a weekday is showing
+  function current() { return special >= 0 ? SPECIALS[special] : DAYS[picked]; }
 
   function renderDays() {
     var box = $("days"); box.textContent = "";
     DAYS.forEach(function (d, i) {
       var b = document.createElement("button");
       b.type = "button"; b.className = "day"; b.id = "day-" + d.short.toLowerCase();
-      b.setAttribute("aria-pressed", i === picked ? "true" : "false");
+      b.setAttribute("aria-pressed", special < 0 && i === picked ? "true" : "false");
       b.setAttribute("aria-label", d.name + ", " + d.title);
       b.textContent = d.short;
-      b.addEventListener("click", function () { picked = i; renderDays(); renderDay(); });
+      b.addEventListener("click", function () { picked = i; special = -1; renderDays(); renderDay(); });
       box.appendChild(b);
+    });
+    $("homeMenuBtn").setAttribute("aria-pressed", special >= 0 ? "true" : "false");
+  }
+  function renderSpecials() {
+    var sheet = $("homeSheet"), close = $("closeHomeMenu");
+    Array.prototype.slice.call(sheet.querySelectorAll("button.special")).forEach(function (b) { sheet.removeChild(b); });
+    SPECIALS.forEach(function (w, i) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "special"; b.id = "special-" + w.short;
+      b.setAttribute("aria-pressed", i === special ? "true" : "false");
+      b.textContent = w.title;
+      b.addEventListener("click", function () { special = i; $("homeMenu").hidden = true; renderDays(); renderDay(); window.scrollTo(0, 0); });
+      sheet.insertBefore(b, close);
     });
   }
   function renderDay() {
-    var day = DAYS[picked], segs = buildSegments(day);
+    var day = current(), segs = buildSegments(day);
     $("dayTitle").textContent = day.title;
     $("dayTotal").textContent = Math.round(totalSecs(segs) / 60) + " min";
     var ul = $("rows"); ul.textContent = "";
@@ -527,11 +571,13 @@ button { cursor: pointer; }
   function restore() {
     var r = load("wt.session", null);
     if (!r || typeof r.endAt !== "number") return false;
-    var idx = -1; for (var k = 0; k < DAYS.length; k++) if (DAYS[k].short === r.day) idx = k;
-    if (idx < 0 || Date.now() - r.began > 6 * 3600 * 1000) { save("wt.session", null); return false; }
-    var day = DAYS[idx], segs = buildSegments(day);
+    var idx = -1, sp = -1, k;
+    for (k = 0; k < DAYS.length; k++) if (DAYS[k].short === r.day) idx = k;
+    for (k = 0; k < SPECIALS.length; k++) if (SPECIALS[k].short === r.day) sp = k;
+    if ((idx < 0 && sp < 0) || Date.now() - r.began > 6 * 3600 * 1000) { save("wt.session", null); return false; }
+    var day = sp >= 0 ? SPECIALS[sp] : DAYS[idx], segs = buildSegments(day);
     if (r.i < 0 || r.i >= segs.length) { save("wt.session", null); return false; }
-    picked = idx;
+    if (sp >= 0) special = sp; else picked = idx;
     S = { day: day, segs: segs, i: r.i, endAt: r.endAt, paused: !!r.paused, left: r.left || 0, total: totalSecs(segs), began: r.began };
     $("home").hidden = true; $("done").hidden = true; $("menu").hidden = true; $("session").hidden = false;
     buildFullList(); paint();
@@ -541,7 +587,7 @@ button { cursor: pointer; }
   }
   function startSession() {
     unlockAudio(); makeClips();
-    var day = DAYS[picked], segs = buildSegments(day);
+    var day = current(), segs = buildSegments(day);
     S = { day: day, segs: segs, i: 0, endAt: Date.now() + segs[0].dur * 1000, paused: false, left: 0, total: totalSecs(segs), began: Date.now() };
     $("home").hidden = true; $("done").hidden = true; $("menu").hidden = true; $("session").hidden = false;
     window.scrollTo(0, 0);
@@ -634,7 +680,10 @@ button { cursor: pointer; }
   $("menuBtn").addEventListener("click", function () { $("menu").hidden = false; $("endBtn").focus(); });
   $("closeMenu").addEventListener("click", function () { $("menu").hidden = true; });
   $("menu").addEventListener("click", function (e) { if (e.target === $("menu")) $("menu").hidden = true; });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape") $("menu").hidden = true; });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { $("menu").hidden = true; $("homeMenu").hidden = true; } });
+  $("homeMenuBtn").addEventListener("click", function () { renderSpecials(); $("homeMenu").hidden = false; });
+  $("closeHomeMenu").addEventListener("click", function () { $("homeMenu").hidden = true; });
+  $("homeMenu").addEventListener("click", function (e) { if (e.target === $("homeMenu")) $("homeMenu").hidden = true; });
   function showSound() { $("soundBtn").textContent = soundOn ? "Sound: on" : "Sound: off"; }
   $("soundBtn").addEventListener("click", function () {
     soundOn = !soundOn; save("wt.sound", soundOn); showSound();
