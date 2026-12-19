@@ -352,12 +352,12 @@ button { cursor: pointer; }
 
   // Saved one-off workouts, opened from the three-bar menu on the home screen. Same shape as a day.
   var SPECIALS = [
-    // Pull-up bar and hangboard only, bodyweight, nothing that loads the lower back. One hour.
+    // Hangboard only (overhand grip, so no chin-ups), bodyweight, nothing that loads the lower back. One hour.
     { name: "Special", short: "lowback", title: "Lower back injury workout", warm: 4, win: 210, items: [
       lift("Pull-ups", 4, "1 short of failure", "Strict, no kip"),
-      lift("Chin-ups", 4, "1 short of failure", "Slow lower"),
+      lift("Slow pull-ups", 4, "1 short of failure", "5 second lower"),
       lift("Edge hangs", 4, "to failure", "Hangboard, 20 mm"),
-      lift("Dead hangs", 4, "to failure", "Bar")
+      lift("Dead hangs", 4, "to failure", "Jugs")
     ]}
   ];
 
